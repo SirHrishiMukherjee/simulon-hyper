@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>the chrono-lattice of the hyper-omniverse</title>
+  <style>
+    :root{
+      --bg1:#0b0f1a; --bg2:#0a0d17; --panel:#111827; --grid:#2b3548;
+      --ink:#eaf1ff; --muted:#a8b3c9; --edge:#3a4459; --edgeGlow:#6ca8ff55;
+      --yellow:#d5b100; --yellowGlow:#d5b10055;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%;margin:0}
+    body{
+      background: radial-gradient(1400px 900px at 50% 0%, var(--bg1), var(--bg2));
+      color:var(--ink);
+      font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,Inter,Arial,sans-serif;
+      display:flex;flex-direction:column
+    }
+    header{position:sticky;top:0;z-index:10;background:linear-gradient(180deg,#0a0e18,#090c14cc);
+      border-bottom:1px solid #202b3f; backdrop-filter: blur(6px);
+      padding:14px 18px; display:flex; align-items:center; justify-content:space-between}
+    h1{margin:0;font-weight:700;letter-spacing:.4px;font-size:clamp(16px,2.2vw,22px)}
+    .sub{opacity:.75;font-size:12px}
+    main{flex:1;display:grid;grid-template-columns: 320px 1fr}
+    aside{border-right:1px solid #1c2636;background:#0d1320; padding:14px 14px 10px}
+    .panel{background:var(--panel); border:1px solid #1e2737; border-radius:14px; padding:12px; box-shadow: 0 12px 30px rgba(0,0,0,.35), inset 0 0 24px rgba(255,255,255,.02)}
+    .row{display:flex;gap:10px;align-items:center; margin-bottom:10px}
+    label{font-size:12px;opacity:.8}
+    input[type=range]{width:100%}
+    #wrap{position:relative; overflow:hidden}
+    #stage{width:100%; height: calc(100vh - 88px); display:block}
+    footer{border-top:1px solid #1d2536; background:#0b101b; padding:8px 12px; font-size:12px; color:var(--muted); display:flex; align-items:center; justify-content:space-between}
+    .legend{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+    .chip{border:1px solid #1e2737; background:#0e1524; padding:4px 8px; border-radius:999px; font-size:11px}
+    .btn{cursor:pointer; border:1px solid #213050; background:#121a2c; color:var(--ink); border-radius:10px; padding:6px 10px; font-size:12px}
+    .btn:active{transform:translateY(1px)}
+    /* Warp indicator glow */
+    .chip.warp-on{
+      border-color: var(--yellow);
+      box-shadow: 0 0 0 2px #000 inset, 0 0 22px var(--yellowGlow);
+      color: var(--yellow);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>the chrono-lattice of the hyper-omniverse</h1>
+    <div class="sub">2.5D marbles, cardinal adjacency, locator traversal</div>
+  </header>
+
+  <main>
+    <aside>
+      <div class="panel">
+        <div class="row"><label>Rows</label><input id="rows" type="range" min="3" max="16" step="1" value="9"><span id="rowsV">9</span></div>
+        <div class="row"><label>Cols</label><input id="cols" type="range" min="3" max="16" step="1" value="13"><span id="colsV">13</span></div>
+        <div class="row"><label>Marble size</label><input id="size" type="range" min="10" max="38" step="1" value="22"><span id="sizeV">22</span></div>
+        <div class="row"><label>Gap</label><input id="gap" type="range" min="6" max="30" step="1" value="14"><span id="gapV">14</span></div>
+        <div class="row"><button class="btn" id="reseed">Reseed marble colors</button><button class="btn" id="center">Center locator</button></div>
+      </div>
+      <div style="height:10px"></div>
+      <div class="panel legend">
+        <span class="chip">Click any marble to traverse via adjacent hops</span>
+        <span class="chip">Dark-yellow ring = locator</span>
+        <span class="chip">Cardinal neighbors also ringed</span>
+        <span class="chip" id="warpChip" title="Press W to toggle warp">Warp: OFF (press W)</span>
+      </div>
+    </aside>
+
+    <div id="wrap">
+      <svg id="stage" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Chrono-lattice multiverse"></svg>
+    </div>
+  </main>
+
+  <footer>
+    <div>© Hrishi Mukherjee Horizons 2025 • 
+      <span style="opacity:.8">arrowed locator shows N/S/E/W</span>
+    </div>
+    <div class="legend">
+      <span class="chip">Magellanic-hued</span>
+      <span class="chip">Earth-hued</span>
+      <span class="chip">Adjacency edges</span>
+    </div>
+  </footer>
+
+<script>
+(function(){
+  const svg = document.getElementById('stage');
+  const ui = {
+    rows: document.getElementById('rows'), rowsV: document.getElementById('rowsV'),
+    cols: document.getElementById('cols'), colsV: document.getElementById('colsV'),
+    size: document.getElementById('size'), sizeV: document.getElementById('sizeV'),
+    gap: document.getElementById('gap'), gapV: document.getElementById('gapV'),
+    reseed: document.getElementById('reseed'), center: document.getElementById('center')
+  };
+  const warpChip = document.getElementById('warpChip');
+
+  let R=+ui.size.value, GAP=+ui.gap.value, ROWS=+ui.rows.value, COLS=+ui.cols.value;
+  let nodes=[], current = {r: Math.floor(ROWS/2), c: Math.floor(COLS/2)};
+  let seed = Math.random()*1e9|0; // reseedable
+  let warpMode = false;           // <<< NEW
+  function updateWarpChip(){
+    warpChip.textContent = `Warp: ${warpMode ? 'ON' : 'OFF'} (press W)`;
+    warpChip.classList.toggle('warp-on', warpMode);
+  }
+  updateWarpChip();
+
+  const NS = 'http://www.w3.org/2000/svg';
+
+  // Clear and build base groups
+  function empty(el){ while(el.firstChild) el.removeChild(el.firstChild); }
+
+  function rand(){ // xorshift32 for repeatable color randomness
+    seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed>>>0)/4294967296;
+  }
+
+  function build(){
+    // Sync UI labels
+    ui.rowsV.textContent = ROWS; ui.colsV.textContent = COLS; ui.sizeV.textContent = R; ui.gapV.textContent = GAP;
+
+    empty(svg);
+    const W = COLS*(R*2+GAP)+GAP; const H = ROWS*(R*2+GAP)+GAP;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+
+    // <defs> gradients & filters
+    const defs = document.createElementNS(NS,'defs');
+    svg.appendChild(defs);
+
+    // Filters for 2.5D sphere + shadow
+    const filter = document.createElementNS(NS,'filter');
+    filter.setAttribute('id','marbleFX'); filter.setAttribute('x','-30%'); filter.setAttribute('y','-30%'); filter.setAttribute('width','160%'); filter.setAttribute('height','160%');
+    const feDrop = document.createElementNS(NS,'feDropShadow');
+    feDrop.setAttribute('dx','0'); feDrop.setAttribute('dy','3'); feDrop.setAttribute('stdDeviation','2'); feDrop.setAttribute('flood-color','#000000'); feDrop.setAttribute('flood-opacity','0.6');
+    filter.appendChild(feDrop);
+    const feSpec = document.createElementNS(NS,'feSpecularLighting');
+    feSpec.setAttribute('surfaceScale','3'); feSpec.setAttribute('specularConstant','0.5'); feSpec.setAttribute('specularExponent','20'); feSpec.setAttribute('lighting-color','#ffffff33');
+    const fePoint = document.createElementNS(NS,'fePointLight'); fePoint.setAttribute('x','-200'); fePoint.setAttribute('y','-150'); fePoint.setAttribute('z','200');
+    feSpec.appendChild(fePoint); filter.appendChild(feSpec);
+    defs.appendChild(filter);
+
+    // Marker for adjacency edges (subtle glow)
+    const glow = document.createElementNS(NS,'filter'); glow.setAttribute('id','edgeGlow');
+    const feG = document.createElementNS(NS,'feGaussianBlur'); feG.setAttribute('stdDeviation','2'); feG.setAttribute('result','blur'); glow.appendChild(feG);
+    const feM = document.createElementNS(NS,'feMerge'); const feMa = document.createElementNS(NS,'feMergeNode'); feMa.setAttribute('in','blur');
+    const feMb = document.createElementNS(NS,'feMergeNode'); feMb.setAttribute('in','SourceGraphic'); feM.appendChild(feMa); feM.appendChild(feMb); glow.appendChild(feM);
+    defs.appendChild(glow);
+
+    // Create a few reusable radial gradients (Earth & Magellanic palettes)
+    const palettes = createPalettes(defs);
+
+    // Layers
+    const gEdges = mk('g',{id:'edges'});
+    const gMarbles = mk('g',{id:'marbles'});
+    const gRings = mk('g',{id:'rings'});
+    const gArrows = mk('g',{id:'locatorArrows'});
+    const gFX = mk('g',{id:'warpFX'}); // <<< NEW layer for warp effects
+    svg.append(gEdges,gMarbles,gRings,gArrows,gFX);
+
+    // Nodes & positions
+    nodes=[];
+    for(let r=0;r<ROWS;r++){
+      for(let c=0;c<COLS;c++){
+        const cx = GAP + R + c*(2*R+GAP);
+        const cy = GAP + R + r*(2*R+GAP);
+        const kind = (rand()<0.55)?'magellanic':'earth';
+        const grad = kind==='earth'? palettes.earth[(r*c + c + (seed&7)) % palettes.earth.length]
+                                   : palettes.mag[(r*c + r + ((seed>>>3)&7)) % palettes.mag.length];
+        nodes.push({id:`n-${r}-${c}`, r,c,cx,cy,kind,grad});
+      }
+    }
+
+    // Edges (adjacent only, with slight gap so lines tuck under marbles)
+    for(const n of nodes){
+      if(n.c+1<COLS) edge(n, at(n.r,n.c+1));
+      if(n.r+1<ROWS) edge(n, at(n.r+1,n.c));
+    }
+
+    // Draw marbles
+    for(const n of nodes){
+      const g = mk('g',{class:'node', 'data-r':n.r, 'data-c':n.c});
+      const cir = mk('circle',{cx:n.cx, cy:n.cy, r:R, fill:`url(#${n.grad})`, filter:'url(#marbleFX)'});
+      const rim = mk('circle',{cx:n.cx, cy:n.cy, r:R-0.6, fill:'none', stroke:'#00000055', 'stroke-width':1.2});
+      g.append(cir,rim);
+      g.addEventListener('click', ()=> onClick(n.r,n.c, gFX));
+      gMarbles.appendChild(g);
+    }
+
+    drawLocator();
+
+    function edge(a,b){
+      const dx=b.cx-a.cx, dy=b.cy-a.cy; const len=Math.hypot(dx,dy);
+      const shrink = 0.95*R; // tuck under spheres for clean joins
+      const ratio = (len-2*shrink)/len;
+      const x1 = a.cx + dx*(shrink/len);
+      const y1 = a.cy + dy*(shrink/len);
+      const x2 = a.cx + dx*(1 - shrink/len);
+      const y2 = a.cy + dy*(1 - shrink/len);
+      const l = mk('line',{x1,y1,x2,y2, stroke: 'url(#edgeGrad)', 'stroke-width': 2 });
+      l.setAttribute('filter','url(#edgeGlow)');
+      gEdges.appendChild(l);
+    }
+
+    // Edge gradient
+    const edgeGrad = document.createElementNS(NS,'linearGradient'); edgeGrad.setAttribute('id','edgeGrad'); edgeGrad.setAttribute('x1','0'); edgeGrad.setAttribute('x2','1');
+    const s1 = mk('stop',{offset:'0%','stop-color':varCSS('--edge')});
+    const s2 = mk('stop',{offset:'100%','stop-color':'#4a5a78'});
+    edgeGrad.append(s1,s2); defs.appendChild(edgeGrad);
+
+    function drawLocator(){
+      empty(gRings); empty(gArrows);
+      const cur = at(current.r,current.c);
+      // Current ring
+      gRings.appendChild(ring(cur.cx,cur.cy,R+2, 3.2, 1));
+      // Neighbor rings (cardinal only)
+      const nbrs = cardinalNeighbors(current.r,current.c);
+      for(const nb of nbrs){
+        if(nb) gRings.appendChild(ring(nb.cx,nb.cy,R+1.2, 2.4, .7));
+      }
+      // Arrows at N/S/E/W of current
+      arrowsAt(cur.cx,cur.cy,R+6);
+    }
+
+    function ring(cx,cy,rad,sw,alpha){
+      const c = mk('circle',{cx,cy,r:rad, fill:'none', stroke: `rgba(213,177,0,${alpha})`, 'stroke-width':sw});
+      c.setAttribute('filter','url(#edgeGlow)');
+      return c;
+    }
+
+    function arrowsAt(cx,cy,rad){
+      const L = Math.max(8, R*0.8), W = Math.max(7, R*0.6), m = 4; // length, width
+      const pts = (x,y,dir)=>{
+        if(dir==='N') return [[x, y-(rad+m+L)], [x-W/2, y-(rad+m)], [x+W/2, y-(rad+m)]];
+        if(dir==='S') return [[x, y+(rad+m+L)], [x+W/2, y+(rad+m)], [x-W/2, y+(rad+m)]];
+        if(dir==='E') return [[x+(rad+m+L), y], [x+(rad+m), y+W/2], [x+(rad+m), y-W/2]];
+        if(dir==='W') return [[x-(rad+m+L), y], [x-(rad+m), y-W/2], [x-(rad+m), y+W/2]];
+      };
+      ['N','S','E','W'].forEach(d=>{
+        const tri = mk('polygon',{points: pts(cx,cy,d).map(p=>p.join(',')).join(' '), fill:'var(--yellow)', opacity:.95});
+        tri.setAttribute('filter','url(#edgeGlow)');
+        gArrows.appendChild(tri);
+      });
+    }
+
+    // Helper lookups
+    function idx(r,c){ return r*COLS+c; }
+    function at(r,c){ return nodes[idx(r,c)]; }
+
+    // Click
+    let animating=false;
+
+    async function onClick(tr,tc,gFX){
+      if(animating) return; // debounce
+      if(warpMode){
+        animating = true;
+        await warpTo(tr,tc,gFX);
+        animating = false;
+        return;
+      }
+      const path = shortestPath(current.r,current.c,tr,tc);
+      if(path.length<=1) return;
+      animating=true;
+      for(let i=1;i<path.length;i++){
+        current = {r:path[i][0], c:path[i][1]};
+        drawLocator();
+        await wait(120); // step between adjacent hops
+      }
+      animating=false;
+    }
+
+    // Warp animation + instant move
+    async function warpTo(tr,tc,gFX){
+      const src = at(current.r,current.c);
+      const dst = at(tr,tc);
+      empty(gFX);
+
+      // Beam
+      const beam = mk('line',{x1:src.cx,y1:src.cy,x2:dst.cx,y2:dst.cy,stroke:'var(--yellow)','stroke-width':2.8,'stroke-linecap':'round'});
+      beam.setAttribute('filter','url(#edgeGlow)');
+      beam.style.opacity='0';
+      gFX.appendChild(beam);
+
+      // Pulses
+      const srcPulse = ring(src.cx,src.cy,R+4,3.2,1);
+      const dstPulse = ring(dst.cx,dst.cy,R+4,3.2,1);
+      gFX.append(srcPulse,dstPulse);
+
+      // Animate in
+      await rafAnimate(260, p=>{
+        beam.style.opacity = String(p);
+        srcPulse.setAttribute('r', String(R+4 + p*18));
+        srcPulse.style.opacity = String(1 - p*0.9);
+        dstPulse.setAttribute('r', String(R+4 + (1-p)*18));
+        dstPulse.style.opacity = String(0.25 + p*0.65);
+      });
+
+      // Jump
+      current = {r:tr,c:tc};
+      drawLocator();
+
+      // Fade out effects
+      await rafAnimate(200, p=>{
+        const q = 1-p;
+        beam.style.opacity = String(q);
+        dstPulse.style.opacity = String(q*0.9);
+      });
+
+      empty(gFX);
+    }
+
+    // BFS on grid (cardinal moves only)
+    function shortestPath(sr,sc,tr,tc){
+      const Q=[[sr,sc]], came=new Map([[sr+","+sc,null]]);
+      let head=0; const dirs=[[1,0],[-1,0],[0,1],[0,-1]];
+      while(head<Q.length){
+        const [r,c]=Q[head++];
+        if(r===tr && c===tc) break;
+        for(const [dr,dc] of dirs){
+          const nr=r+dr, nc=c+dc; if(nr<0||nc<0||nr>=ROWS||nc>=COLS) continue;
+          const key=nr+","+nc; if(came.has(key)) continue;
+          came.set(key,[r,c]); Q.push([nr,nc]);
+        }
+      }
+      const path=[]; let cur=[tr,tc];
+      if(!came.has(tr+","+tc)) return [[sr,sc]]; // unreachable (shouldn't happen)
+      while(cur){ path.push(cur); cur=came.get(cur[0]+","+cur[1]); }
+      return path.reverse();
+    }
+
+    function cardinalNeighbors(r,c){
+      const out=[];
+      if(r-1>=0) out.push(at(r-1,c)); else out.push(null);
+      if(r+1<ROWS) out.push(at(r+1,c)); else out.push(null);
+      if(c-1>=0) out.push(at(r,c-1)); else out.push(null);
+      if(c+1<COLS) out.push(at(r,c+1)); else out.push(null);
+      return out;
+    }
+
+    function wait(ms){ return new Promise(res=>setTimeout(res,ms)); }
+    function rafAnimate(ms, step){
+      return new Promise(resolve=>{
+        const t0 = performance.now();
+        function frame(t){
+          const p = Math.min(1, (t - t0) / ms);
+          step(p);
+          if(p < 1) requestAnimationFrame(frame); else resolve();
+        }
+        requestAnimationFrame(frame);
+      });
+    }
+
+    function mk(tag,attrs){ const el=document.createElementNS(NS,tag); if(attrs) for(const k in attrs){ el.setAttribute(k,String(attrs[k])); } return el; }
+    function varCSS(name){ return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+    function createPalettes(defs){
+      const ids = {earth:[], mag:[]};
+      const earthPal = [
+        ['#0f4c81','#1d7ca6','#1ba98c','#97c56e','#e8f2ff'],
+        ['#083d77','#0f6fb0','#1192a7','#8bc34a','#ffffff'],
+        ['#0a3d62','#0f7aa6','#1abc9c','#a3d977','#f0f6ff']
+      ];
+      const magPal = [
+        ['#0e1b3a','#133b5c','#1e6091','#7ad1cc','#f3c4fb'],
+        ['#0a1028','#1c2746','#2d5b7b','#63c6c2','#f0b5e6'],
+        ['#0f1a3a','#1e2b5b','#2c5aa0','#6bd4cf','#ffc9f9']
+      ];
+      let idc=0;
+      function makeGrad(stops){
+        const id = 'g'+(idc++);
+        const grad = document.createElementNS(NS,'radialGradient');
+        grad.setAttribute('id',id); grad.setAttribute('cx','35%'); grad.setAttribute('cy','35%'); grad.setAttribute('r','70%');
+        grad.appendChild(mk('stop',{offset:'0%','stop-color':stops[4]}));
+        grad.appendChild(mk('stop',{offset:'45%','stop-color':stops[3]}));
+        grad.appendChild(mk('stop',{offset:'72%','stop-color':stops[2]}));
+        grad.appendChild(mk('stop',{offset:'90%','stop-color':stops[1]}));
+        grad.appendChild(mk('stop',{offset:'100%','stop-color':stops[0]}));
+        defs.appendChild(grad);
+        return id;
+      }
+      // Expand into several variants using seeded jitter
+      for(const base of earthPal){
+        for(let i=0;i<3;i++){
+          ids.earth.push(makeGrad(jitter(base, .06)));
+        }
+      }
+      for(const base of magPal){
+        for(let i=0;i<3;i++){
+          ids.mag.push(makeGrad(jitter(base, .08)));
+        }
+      }
+      return ids;
+
+      function jitter(hexes,amt){
+        return hexes.map(h=>{
+          const {r,g,b} = hexToRgb(h);
+          const jr = clamp(Math.round(r*(1+(rand()*2-1)*amt)),0,255);
+          const jg = clamp(Math.round(g*(1+(rand()*2-1)*amt)),0,255);
+          const jb = clamp(Math.round(b*(1+(rand()*2-1)*amt)),0,255);
+          return rgbToHex(jr,jg,jb);
+        });
+      }
+    }
+
+    function hexToRgb(hex){
+      const v = hex.replace('#','');
+      const r=parseInt(v.slice(0,2),16), g=parseInt(v.slice(2,4),16), b=parseInt(v.slice(4,6),16);
+      return {r,g,b};
+    }
+    function rgbToHex(r,g,b){ return '#'+[r,g,b].map(x=>x.toString(16).padStart(2,'0')).join(''); }
+    function clamp(x,a,b){ return Math.min(b,Math.max(a,x)); }
+
+    // expose for rebuild
+    build.drawLocator = drawLocator;
+  }
+
+  // Initial build
+  build();
+
+  // UI interactions
+  ui.rows.addEventListener('input',()=>{ ROWS=+ui.rows.value; if(current.r>=ROWS) current.r=ROWS-1; build(); });
+  ui.cols.addEventListener('input',()=>{ COLS=+ui.cols.value; if(current.c>=COLS) current.c=COLS-1; build(); });
+  ui.size.addEventListener('input',()=>{ R=+ui.size.value; build(); });
+  ui.gap.addEventListener('input',()=>{ GAP=+ui.gap.value; build(); });
+  ui.reseed.addEventListener('click',()=>{ seed=(Math.random()*1e9)|0; build(); });
+  ui.center.addEventListener('click',()=>{ current={r:Math.floor(ROWS/2), c:Math.floor(COLS/2)}; build.drawLocator(); });
+
+  // Keyboard: toggle Warp mode with 'w'
+  window.addEventListener('keydown', (e)=>{
+    if(e.key==='w' || e.key==='W'){
+      warpMode = !warpMode;
+      updateWarpChip();
+    }
+  });
+
+})();
+</script>
+</body>
+</html>
